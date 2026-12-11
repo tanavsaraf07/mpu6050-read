@@ -1,0 +1,282 @@
+# MPU6050 Attitude Estimation using ESP8266
+
+A hands-on embedded systems project implementing real-time roll and pitch estimation using an MPU6050 IMU and an ESP8266 NodeMCU.
+
+The project explores raw inertial sensor data, gyroscope calibration, accelerometer-based angle estimation, time-dependent gyroscope integration, and complementary filtering. A Python-based visualiser provides a live artificial-horizon-style representation of the estimated orientation.
+
+## 1. Project Overview
+
+The MPU6050 combines:
+- A **3-axis accelerometer**, which measures acceleration along three axes, including gravity.
+- A **3-axis gyroscope**, which measures angular velocity around three axes.
+
+Neither sensor provides a perfect orientation estimate independently.
+
+This project implements a complementary filter to combine their measurements and estimate the board's roll and pitch angles in real time.
+
+### Objectives
+
+- Interface an MPU6050 with an ESP8266 over I2C.
+- Understand and process raw accelerometer and gyroscope readings.
+- Calibrate gyroscope offsets.
+- Estimate tilt using accelerometer measurements.
+- Integrate angular velocity using measured time intervals.
+- Implement a complementary filter in embedded firmware.
+- Visualise the resulting angles using Python and Matplotlib.
+
+## 2. Hardware and Software
+
+### Hardware
+
+| Component | Specification |
+|---|---|
+| Microcontroller | ESP8266 NodeMCU |
+| IMU | MPU6050 (GY-521 module) |
+| Communication | I2C |
+| Computer | Windows PC |
+
+### Software and libraries
+
+- Arduino IDE
+- ESP8266 Arduino Core
+- Wire library
+- Python 3
+- NumPy
+- Matplotlib
+- PySerial
+
+Install the Python dependencies:
+
+```bash
+pip install numpy matplotlib pyserial
+```
+
+## 3. Hardware Connections
+
+| MPU6050 | ESP8266 |
+|---|---|
+| VCC | 3.3V |
+| GND | GND |
+| SDA | D2 (GPIO 4) |
+| SCL | D1 (GPIO 5) |
+
+The MPU6050 is accessed using I2C address `0x68`.
+
+## 4. Understanding the Sensor Data
+
+The MPU6050 provides raw 16-bit measurements.
+
+For the configured measurement ranges:
+
+**Accelerometer: ±2g**
+
+\[
+a = \frac{\text{raw acceleration}}{16384}
+\]
+
+**Gyroscope: ±250°/s**
+
+\[
+\omega = \frac{\text{raw angular velocity}}{131}
+\]
+
+The accelerometer provides information about the direction of gravity when the sensor is stationary or moving with sufficiently low linear acceleration.
+
+The gyroscope measures angular velocity rather than angular position. Therefore, angular displacement must be obtained through integration.
+
+## 5. Accelerometer-Based Angle Estimation
+
+The accelerometer can estimate orientation relative to gravity.
+
+The implemented equations are:
+
+\[
+Roll_{acc} =
+\operatorname{atan2}(a_y,a_z)
+\]
+
+\[
+Pitch_{acc} =
+\operatorname{atan2}
+\left(
+-a_x,\sqrt{a_y^2+a_z^2}
+\right)
+\]
+
+The results are converted from radians to degrees.
+
+**Limitation:** Accelerometer-derived tilt is affected by linear acceleration and sensor noise. The current angle convention also has a limited tilt range and does not represent unrestricted 360° orientation.
+
+## 6. Gyroscope Calibration and Integration
+
+Even when stationary, a gyroscope may report a small non-zero angular velocity. This is called gyroscope bias or offset.
+
+To compensate for this:
+
+1. Collect multiple gyroscope readings while the sensor is stationary.
+2. Calculate the average reading for each axis.
+3. Subtract the corresponding bias from subsequent measurements.
+
+The angular displacement is then estimated through numerical integration:
+
+\[
+\theta_{gyro}(t)
+=
+\theta_{gyro}(t-\Delta t)
++
+\omega(t)\Delta t
+\]
+
+The time interval is calculated using `micros()` rather than assuming a perfectly constant sampling interval.
+
+This is important because the actual time between successive sensor readings can vary.
+
+## 7. Complementary Filter
+
+The accelerometer and gyroscope have complementary limitations.
+
+| Accelerometer | Gyroscope |
+|---|---|
+| Provides an absolute gravity reference | Provides responsive angular motion |
+| Susceptible to noise and linear acceleration | Accumulates integration drift |
+| Does not accumulate integration error | Does not directly provide absolute orientation |
+
+The complementary filter combines both estimates:
+
+\[
+\theta_f =
+\alpha\theta_{gyro}
++
+(1-\alpha)\theta_{acc}
+\]
+
+Where:
+
+- \(\theta_f\): filtered angle
+- \(\theta_{gyro}\): integrated gyroscope estimate
+- \(\theta_{acc}\): accelerometer-derived angle
+- \(\alpha\): filter weighting factor
+
+The current implementation uses:
+
+\[
+\boxed{\alpha=0.98}
+\]
+
+This gives greater weight to the gyroscope's short-term response while retaining accelerometer-based correction to limit long-term drift.
+
+The filter is implemented independently for roll and pitch.
+
+## 8. Embedded Implementation
+
+The ESP8266 firmware is responsible for the complete sensor-processing pipeline:
+
+1. Initialise the MPU6050.
+2. Calibrate gyroscope bias.
+3. Read accelerometer and gyroscope measurements.
+4. Convert raw readings into physical units.
+5. Calculate accelerometer-based angles.
+6. Calculate the elapsed time between readings.
+7. Integrate gyroscope angular velocity.
+8. Apply the complementary filter.
+9. Transmit filtered roll and pitch through Serial.
+
+Serial output format:
+
+```text
+roll,pitch
+-32.03,-84.20
+-32.02,-84.20
+-32.04,-84.21
+```
+
+The serial connection uses a baud rate of `115200`.
+
+## 9. Python Visualisation
+
+A separate Python script receives the filtered angles from the ESP8266 over serial communication.
+
+The visualiser uses:
+- PySerial for serial communication.
+- NumPy for coordinate transformations.
+- Matplotlib for graphical rendering and animation.
+
+The artificial-horizon-style display represents:
+
+- **Roll:** Rotation of the horizon line.
+- **Pitch:** Vertical displacement of the horizon line.
+- **Reference marker:** A fixed central reference.
+
+The visualisation is a separate display layer. Sensor processing and complementary filtering remain on the ESP8266.
+
+The pitch-to-display displacement is currently a visual scaling choice, not a calibrated physical measurement.
+
+## 10. Validation and Testing
+
+The following tests are intended to evaluate the implementation:
+
+| Test | What it checks | Status |
+|---|---|---|
+| Stationary sensor | Stability and noise | To be documented |
+| Roll movement | Roll-axis response | Axis mapping verified |
+| Pitch movement | Pitch-axis response | Axis mapping verified |
+| Combined movement | Simultaneous roll and pitch response | Pending |
+| Live visualisation | Display follows filtered measurements | Initial prototype working |
+| Long-duration stationary test | Residual gyro drift | Pending |
+
+Actual test results and plots should be added here as validation progresses.
+
+## 11. Project Structure
+
+Suggested repository organisation:
+
+```text
+MPU6050-Attitude-Estimation/
+│
+├── firmware/
+│   └── mpu6050_complementary_filter.ino
+│
+├── visualisation/
+│   └── attitude_display.py
+│
+├── results/
+│   └── plots/
+│
+├── media/
+│   └── demonstration.mp4
+│
+└── README.md
+```
+
+## 12. Current Limitations and Future Improvements
+
+- Accelerometer-based angle estimation is affected by linear acceleration.
+- Gyroscope bias may vary with temperature and time.
+- The current angle representation is limited and is not a complete 3D orientation solution.
+- The visualiser's pitch scaling and rotation direction may require calibration.
+- Long-duration drift and dynamic-motion performance still require further testing.
+
+Possible future improvements include:
+- Testing different complementary filter weighting factors.
+- Improving calibration and noise characterisation.
+- Implementing a quaternion-based orientation estimator.
+- Extending the system to full 3D attitude estimation.
+
+## 13. Learning Outcomes
+
+This project focuses on understanding the engineering behind an IMU-based orientation estimation system rather than simply obtaining angle readings.
+
+Key concepts explored:
+
+- I2C communication and register-level sensor interfacing.
+- Raw sensor data interpretation.
+- Gyroscope bias and calibration.
+- Numerical integration and sampling intervals.
+- Accelerometer-based tilt estimation.
+- Sensor fusion using complementary filtering.
+- Serial communication between embedded hardware and Python.
+- Real-time graphical visualisation.
+
+---
+
+**Project status:** Complementary filter implemented; validation and documentation of experimental results in progress.
