@@ -38,18 +38,29 @@ float bias_gz = 0;
 
 unsigned long time_ini = 0;
 bool sensorReady = false;
-AngleData filteredAngles; 
-float alpha=0.98;
 
-//-----------------Complementary-filter------------
-void comp_filter(float del_t ,float gx,float gy,const AngleData &acc_angles,float alpha,AngleData &filteredAngles){
- AngleData gyr_ang;
- gyr_ang.roll=gx*del_t + filteredAngles.roll;
- gyr_ang.pitch=gy*del_t + filteredAngles.pitch;
- filteredAngles.roll=alpha*gyr_ang.roll +(1-alpha)*acc_angles.roll;
- filteredAngles.pitch=alpha*gyr_ang.pitch +(1-alpha)*acc_angles.pitch;
 
-}
+struct filter {
+  float alpha;
+  float roll;
+  float pitch;
+  filter(float a)
+    : alpha(a) {
+    roll = 0;
+    pitch = 0;
+  }
+
+  void comp_filter(float del_t, float gx, float gy, const AngleData &acc_angles) {
+    AngleData gyr_ang;
+    gyr_ang.roll = gx * del_t + roll;
+    gyr_ang.pitch = gy * del_t + pitch;
+    roll = alpha * gyr_ang.roll + (1 - alpha) * acc_angles.roll;
+    pitch = alpha * gyr_ang.pitch + (1 - alpha) * acc_angles.pitch;
+  }
+};
+
+filter al098(0.98);
+filter al090(0.90);
 // ---------------- RGB LED ----------------
 
 void rgb_colours(int red, int green, int blue) {
@@ -84,7 +95,7 @@ bool readSensor(SensorData &data) {
   Wire.write(REG_ACCEL_XOUT_H);
   Wire.endTransmission(false);
 
-  if (Wire.requestFrom(MPU_ADDR, (uint8_t)14, (uint8_t)true) != 14) {
+  if (Wire.requestFrom(MPU_ADDR, (uint8_t)14, (uint8_t) true) != 14) {
     return false;
   }
 
@@ -154,10 +165,10 @@ AngleData calculateAccelAngles(const SensorData &data) {
   AngleData angles;
 
   angles.roll =
-      atan2(ay, az) * RAD_TO_DEGREE;
+    atan2(ay, az) * RAD_TO_DEGREE;
 
   angles.pitch =
-      atan2(-ax, sqrt(ay * ay + az * az)) * RAD_TO_DEGREE;
+    atan2(-ax, sqrt(ay * ay + az * az)) * RAD_TO_DEGREE;
 
   return angles;
 }
@@ -225,18 +236,20 @@ void setup() {
   SensorData initialData;
 
   if (!readSensor(initialData)) {
-      Serial.println("Initial sensor read failed");
-      sensorReady = false;
-      return;
+    Serial.println("Initial sensor read failed");
+    sensorReady = false;
+    return;
   }
-
-  filteredAngles = calculateAccelAngles(initialData);
+  AngleData start = calculateAccelAngles(initialData);
+  al098.roll = start.roll;
+  al098.pitch = start.pitch;
+  al090.roll = start.roll;
+  al090.pitch = start.pitch;
   time_ini = micros();
 
   rgb_colours(0, 255, 0);
 
   Serial.println("Initialization complete");
-
 }
 
 // ---------------- MAIN LOOP ----------------
@@ -263,11 +276,16 @@ void loop() {
 
   float dt = calculateDT();
 
-  AngleData accAngles = calculateAccelAngles(data);  
-  comp_filter(dt,gx,gy,accAngles,alpha,filteredAngles);
-  Serial.print(filteredAngles.roll);
+  AngleData accAngles = calculateAccelAngles(data);
+  al098.comp_filter(dt, gx, gy, accAngles);
+  al090.comp_filter(dt, gx, gy, accAngles);
+  Serial.print(al098.roll);
   Serial.print(",");
-  Serial.println(filteredAngles.pitch);
+  Serial.print(al098.pitch);
+  Serial.print(",");
+  Serial.print(al090.roll);
+  Serial.print(",");
+  Serial.println(al090.pitch);
 
   delay(10);
 }
