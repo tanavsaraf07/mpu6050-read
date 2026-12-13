@@ -36,6 +36,8 @@ print("Acc Scale:", acc_scale)
 
 roll=np.rad2deg(ang_from_acc(correction_acc)[0])
 pitch=np.rad2deg(ang_from_acc(correction_acc)[1])
+
+
 plt.plot(readings[:,0],roll,label="Roll")
 plt.plot(readings[:,0],pitch,label="Pitch")
 

@@ -43,7 +43,18 @@ void setup() {
 }
 
 void loop() {
-
+  if (Serial.available()){
+    char sl_avl=Serial.read();
+    if (sl_avl == 'R') {
+      Serial.println("Restarting SEQUENCE INITIATING");
+      Serial.print("IN");
+      for (int i=5;i>0;i--){
+        Serial.print(i);
+        delay(200);
+      }
+      ESP.restart();
+    }
+  }
 
   unsigned long time_diff = millis() - ini_time;
   if (time_diff <= 10000) {
