@@ -42,7 +42,7 @@ AngleData filteredAngles;
 float alpha=0.98;
 
 //-----------------Complementary-filter------------
-void comp_filter(float del_t ,float gx,float gy,AngleData acc_angles){
+void comp_filter(float del_t ,float gx,float gy,const AngleData &acc_angles,float alpha,AngleData &filteredAngles){
  AngleData gyr_ang;
  gyr_ang.roll=gx*del_t + filteredAngles.roll;
  gyr_ang.pitch=gy*del_t + filteredAngles.pitch;
@@ -121,7 +121,7 @@ bool calibrateGyro() {
     bias_gy += data.gy;
     bias_gz += data.gz;
 
-    delay(100);
+    delay(10);
   }
 
   bias_gx /= CALIBRATION_SAMPLES;
@@ -263,8 +263,8 @@ void loop() {
 
   float dt = calculateDT();
 
-  AngleData accAngles = calculateAccelAngles(data);
-  comp_filter(dt,gx,gy,accAngles);
+  AngleData accAngles = calculateAccelAngles(data);  
+  comp_filter(dt,gx,gy,accAngles,alpha,filteredAngles);
   Serial.print(filteredAngles.roll);
   Serial.print(",");
   Serial.println(filteredAngles.pitch);
