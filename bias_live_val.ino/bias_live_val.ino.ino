@@ -1,12 +1,9 @@
 
 #include <Wire.h>
 #include <math.h>
-
+#include "imu.h"
 // ---------------- HARDWARE CONFIGURATION ----------------
 
-const uint8_t MPU_ADDR = 0x68;
-const uint8_t REG_PWR_MGMT_1 = 0x6B;
-const uint8_t REG_ACCEL_XOUT_H = 0x3B;
 
 const int r_pin = 14;
 const int g_pin = 12;
@@ -14,21 +11,7 @@ const int b_pin = 13;
 
 const int CALIBRATION_SAMPLES = 500;
 const float GYRO_SCALE = 131.0;
-const float ACCEL_SCALE = 16384.0;
-const float RAD_TO_DEGREE = 180.0 / PI;
 
-// ---------------- DATA STRUCTURE ----------------
-
-struct SensorData {
-  int16_t ax, ay, az;
-  int16_t temp;
-  int16_t gx, gy, gz;
-};
-
-struct AngleData {
-  float roll;
-  float pitch;
-};
 
 // ---------------- GLOBAL VARIABLES ----------------
 
@@ -69,49 +52,6 @@ void rgb_colours(int red, int green, int blue) {
   analogWrite(b_pin, map(blue, 0, 255, 0, 1023));
 }
 
-// ---------------- SENSOR INITIALIZATION ----------------
-
-void initializeMPU() {
-  Wire.begin(4, 5);
-
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(REG_PWR_MGMT_1);
-  Wire.write(0);
-  Wire.endTransmission(true);
-}
-
-// ---------------- SENSOR READING ----------------
-
-int16_t readInt16() {
-  uint8_t hi = Wire.read();
-  uint8_t lo = Wire.read();
-
-  return (int16_t)((hi << 8) | lo);
-}
-
-bool readSensor(SensorData &data) {
-
-  Wire.beginTransmission(MPU_ADDR);
-  Wire.write(REG_ACCEL_XOUT_H);
-  Wire.endTransmission(false);
-
-  if (Wire.requestFrom(MPU_ADDR, (uint8_t)14, (uint8_t) true) != 14) {
-    return false;
-  }
-
-  data.ax = readInt16();
-  data.ay = readInt16();
-  data.az = readInt16();
-  data.temp = readInt16();
-
-  data.gx = readInt16();
-  data.gy = readInt16();
-  data.gz = readInt16();
-
-  return true;
-}
-
-// ---------------- GYROSCOPE CALIBRATION ----------------
 
 bool calibrateGyro() {
 
@@ -156,22 +96,6 @@ void processGyro(const SensorData &data,
 
 // ---------------- ACCELEROMETER ANGLES ----------------
 
-AngleData calculateAccelAngles(const SensorData &data) {
-
-  float ax = data.ax / ACCEL_SCALE;
-  float ay = data.ay / ACCEL_SCALE;
-  float az = data.az / ACCEL_SCALE;
-
-  AngleData angles;
-
-  angles.roll =
-    atan2(ay, az) * RAD_TO_DEGREE;
-
-  angles.pitch =
-    atan2(-ax, sqrt(ay * ay + az * az)) * RAD_TO_DEGREE;
-
-  return angles;
-}
 
 // ---------------- TIMING ----------------
 
