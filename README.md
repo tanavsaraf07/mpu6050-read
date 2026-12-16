@@ -1,3 +1,31 @@
+## Day 6 (Mon, Dec 14): Splitting the IMU code, references vs pointers
+
+### What I built
+- Split the IMU code into its own files:
+  - `imu.h`: `SensorData`, `AngleData`, and the signatures of `initializeMPU`, `readSensor`, `calculateAccelAngles`.
+  - `imu.cpp`: the function bodies, `readInt16` (private to this file) and the IMU-only constants (`MPU_ADDR`, `REG_PWR_MGMT_1`, `REG_ACCEL_XOUT_H`, `ACCEL_SCALE`, `RAD_TO_DEGREE`).
+  - Main sketch: calibration, bias globals, `processGyro`, the complementary filters (α = 0.98 and 0.90), setup and loop.
+- Moved the `Serial.print` calls out of the filter into `loop()`, so the filter only does maths.
+- Result: flashed and tested with the Python viewer. Both horizons show, and roll and pitch respond in both directions, same as before the split.
+
+### What I learned
+- **.h vs .cpp:** the header is the menu (declarations: structs, signatures). The `.cpp` is the kitchen (the one place a function body lives). Bodies in a header get pasted into every includer, causing duplicate definitions at link time.
+- **`#pragma once`** stops a header being pasted twice (no struct redefinition).
+- **`imu.cpp` needs its own `#include <Wire.h>`**: each `.cpp` is compiled separately and only knows what it includes.
+- **Linker error `undefined reference`:** the function was declared in the header but no compiled file had its body. (I hit this when `readSensor` was missing from `imu.cpp`.)
+- **Reference vs pointer vs copy:**
+  - Copy: a new duplicate; changes don't affect the original.
+  - Reference (`T &x`): an alias to the original; can't be null; the call looks normal: `f(x)`.
+  - Pointer (`T *x`): holds an address; can be null; use `x->member`; call with `f(&x)`.
+  - `const T &x` avoids the copy and blocks modification.
+- The call must match the declaration: `&` in a declaration means "reference", `&` in an expression means "address of".
+
+### Experiment (not committed)
+Rewrote `readSensor` to take `SensorData *data` (`data->ax`, called as `readSensor(&data)`). It behaved identically.
+
+### Next
+Day 7: continue from here.
+
 ## Day 5: filter struct, and two alpha values side by side
 
 ### What I did
