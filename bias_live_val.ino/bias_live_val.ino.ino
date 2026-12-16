@@ -20,6 +20,8 @@ float bias_gy = 0;
 float bias_gz = 0;
 
 unsigned long time_ini = 0;
+const unsigned long interval = 10000;
+unsigned long last_micros;
 bool sensorReady = false;
 
 
@@ -158,7 +160,12 @@ void setup() {
     return;
   }
   SensorData initialData;
-
+  Serial.print(bias_gx);
+  Serial.print(",");
+  Serial.print(bias_gy);
+  Serial.print(",");
+  Serial.println(bias_gz);
+  Serial.print(",");
   if (!readSensor(initialData)) {
     Serial.println("Initial sensor read failed");
     sensorReady = false;
@@ -170,7 +177,7 @@ void setup() {
   al090.roll = start.roll;
   al090.pitch = start.pitch;
   time_ini = micros();
-
+  last_micros = time_ini;
   rgb_colours(0, 255, 0);
 
   Serial.println("Initialization complete");
@@ -179,37 +186,38 @@ void setup() {
 // ---------------- MAIN LOOP ----------------
 
 void loop() {
-
   checkSerialCommand();
+  if (micros() - last_micros >= interval) {
 
-  if (!sensorReady) {
-    delay(1000);
-    return;
+
+    last_micros += interval;
+    if (!sensorReady) {
+      delay(1000);
+      return;
+    }
+
+    SensorData data;
+
+    if (!readSensor(data)) {
+      Serial.println("Sensor read failed");
+      return;
+    }
+
+    float gx, gy, gz;
+
+    processGyro(data, gx, gy, gz);
+
+    float dt = calculateDT();
+
+    AngleData accAngles = calculateAccelAngles(data);
+    al098.comp_filter(dt, gx, gy, accAngles);
+    al090.comp_filter(dt, gx, gy, accAngles);
+    Serial.print(al098.roll);
+    Serial.print(",");
+    Serial.print(al098.pitch);
+    Serial.print(",");
+    Serial.print(al090.roll);
+    Serial.print(",");
+    Serial.println(al090.pitch);
   }
-
-  SensorData data;
-
-  if (!readSensor(data)) {
-    Serial.println("Sensor read failed");
-    return;
-  }
-
-  float gx, gy, gz;
-
-  processGyro(data, gx, gy, gz);
-
-  float dt = calculateDT();
-
-  AngleData accAngles = calculateAccelAngles(data);
-  al098.comp_filter(dt, gx, gy, accAngles);
-  al090.comp_filter(dt, gx, gy, accAngles);
-  Serial.print(al098.roll);
-  Serial.print(",");
-  Serial.print(al098.pitch);
-  Serial.print(",");
-  Serial.print(al090.roll);
-  Serial.print(",");
-  Serial.println(al090.pitch);
-
-  delay(10);
 }
