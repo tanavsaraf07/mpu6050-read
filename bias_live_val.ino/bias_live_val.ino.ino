@@ -23,7 +23,7 @@ unsigned long time_ini = 0;
 const unsigned long interval = 10000;
 unsigned long last_micros;
 bool sensorReady = false;
-
+bool DEBUG_MODE = true;
 
 struct filter {
   float alpha;
@@ -132,6 +132,12 @@ void checkSerialCommand() {
       }
 
       ESP.restart();
+    } else if (command == 'D' || command == 'd') {
+      if (DEBUG_MODE) {
+        DEBUG_MODE = false;
+      } else {
+        DEBUG_MODE = true;
+      }
     }
   }
 }
@@ -160,12 +166,13 @@ void setup() {
     return;
   }
   SensorData initialData;
-  Serial.print(bias_gx);
-  Serial.print(",");
-  Serial.print(bias_gy);
-  Serial.print(",");
-  Serial.println(bias_gz);
-  Serial.print(",");
+  if (DEBUG_MODE) {
+    Serial.print(bias_gx);
+    Serial.print(",");
+    Serial.print(bias_gy);
+    Serial.print(",");
+    Serial.println(bias_gz);
+  }
   if (!readSensor(initialData)) {
     Serial.println("Initial sensor read failed");
     sensorReady = false;
@@ -205,19 +212,26 @@ void loop() {
 
     float gx, gy, gz;
 
-    processGyro(data, gx, gy, gz);
-
+    unsigned long true_interval = micros() - time_ini;
     float dt = calculateDT();
 
+    processGyro(data, gx, gy, gz);
     AngleData accAngles = calculateAccelAngles(data);
+
     al098.comp_filter(dt, gx, gy, accAngles);
     al090.comp_filter(dt, gx, gy, accAngles);
-    Serial.print(al098.roll);
-    Serial.print(",");
-    Serial.print(al098.pitch);
-    Serial.print(",");
-    Serial.print(al090.roll);
-    Serial.print(",");
-    Serial.println(al090.pitch);
+    if (DEBUG_MODE) {
+      Serial.println(true_interval);
+
+    } else {
+
+      Serial.print(al098.roll);
+      Serial.print(",");
+      Serial.print(al098.pitch);
+      Serial.print(",");
+      Serial.print(al090.roll);
+      Serial.print(",");
+      Serial.println(al090.pitch);
+    }
   }
 }
